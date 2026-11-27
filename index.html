@@ -3,10 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>トラベルシェア</title>
-  <!-- ホーム画面アイコン設定 -->
-  <link rel="apple-touch-icon" sizes="180x180" href="icon.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="icon.png">
+  <title>旅の行き先リスト（個人＆共有）</title>
+
+  <!-- PWA設定（マニフェスト・テーマカラー・iOSアイコン＆全画面設定） -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="旅リスト">
+  <link rel="apple-touch-icon" href="./icon.png">
+  <link rel="icon" type="image/png" href="./icon.png">
+
   <style>
     :root {
       --primary: #2563eb;
@@ -277,9 +284,7 @@
       justify-content: space-between;
       align-items: center;
     }
-    .edit-banner.show {
-      display: flex;
-    }
+    .edit-banner.show { display: flex; }
 
     .form-group { margin-bottom: 14px; }
 
@@ -509,7 +514,6 @@
   <div id="view-add" class="view-section">
     <div class="container">
       <div class="card-box">
-        <!-- 編集中バナー -->
         <div class="edit-banner" id="editBanner">
           <span>✏️ 登録内容を編集中</span>
           <button type="button" onclick="cancelEdit()" style="background: #fff; border: 1px solid #d97706; color: #92400e; padding: 3px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 700;">キャンセル</button>
@@ -613,6 +617,13 @@
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwAldHWcooxT-2ia-gXwbpxT1Shb1k4B5i13hbuaCzsFjTd0KTAZw0AqjNK8x43UGzPSg/exec";
     // ==========================================
 
+    // PWA Service Worker の登録
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
     const STORAGE_KEY_PERSONAL = 'travel_app_personal_v2';
     const STORAGE_KEY_GROUPS = 'travel_app_groups_v2';
     const NEW_GROUP_OPTION_VALUE = '__CREATE_NEW_GROUP__';
@@ -620,17 +631,46 @@
     let personalSpots = [];
     let sharedSpots = [];
     let groups = ['観光', 'グルメ', 'カフェ', 'ホテル', 'その他'];
-    let currentListMode = 'personal'; // 'personal' or 'shared'
+    let currentListMode = 'personal';
     let currentFilter = 'すべて';
     let isLoadingShared = false;
 
     window.addEventListener('DOMContentLoaded', () => {
       loadLocalData();
       renderAll();
+      handleIncomingShare(); // SNSの「共有」メニューから受け取ったデータをチェック
       if (GAS_API_URL) {
         fetchSharedSpots(true);
       }
     });
+
+    // ★PWA機能：他のアプリ（YouTube / Instagram等）の「共有」から起動されたときの自動入力
+    function handleIncomingShare() {
+      const params = new URLSearchParams(window.location.search);
+      const sharedTitle = params.get('title') || '';
+      const sharedText = params.get('text') || '';
+      const sharedUrl = params.get('url') || '';
+
+      if (sharedTitle || sharedText || sharedUrl) {
+        const combined = `${sharedTitle} ${sharedText} ${sharedUrl}`.trim();
+        const urlMatch = combined.match(/https?:\/\/[^\s]+/);
+
+        if (urlMatch) {
+          document.getElementById('spotUrl').value = urlMatch[0];
+          const remaining = combined.replace(urlMatch[0], '').trim();
+          if (remaining) {
+            document.getElementById('spotName').value = remaining.slice(0, 40);
+          }
+        } else {
+          document.getElementById('spotName').value = combined.slice(0, 40);
+        }
+
+        // URLパラメータを綺麗にして登録画面へ自動遷移
+        window.history.replaceState({}, document.title, window.location.pathname);
+        switchView('add', document.querySelectorAll('.nav-item')[1]);
+        showToast('📲 共有された情報を取り込みました！');
+      }
+    }
 
     function loadLocalData() {
       const savedSpots = localStorage.getItem(STORAGE_KEY_PERSONAL);
@@ -645,7 +685,6 @@
       renderAll();
     }
 
-    // 共有リスト内の未知のグループ名を自動追加
     function syncGroupsFromSpots(spotList) {
       let addedCount = 0;
       spotList.forEach(spot => {
@@ -660,7 +699,6 @@
       return addedCount;
     }
 
-    // 共有リスト側で更新された内容を、同じIDを持つ個人メモ側にも自動反映する
     function syncPersonalFromShared(spotList) {
       let updatedCount = 0;
       const sharedMap = new Map(spotList.map(s => [s.id, s]));
@@ -815,7 +853,6 @@
       }
     }
 
-    // スポット保存（新規追加・上書き更新・双方向自動連動）
     async function saveSpot(e) {
       e.preventDefault();
       const editId = document.getElementById('editSpotId').value;
@@ -848,7 +885,6 @@
 
       const submitBtn = document.getElementById('submitBtn');
 
-      // 1. 個人メモの保存または更新
       if (target === 'personal') {
         if (isEditing) {
           const idx = personalSpots.findIndex(s => s.id === editId);
@@ -857,7 +893,6 @@
           }
           saveLocalData();
 
-          // 同じIDが共有リストにも存在すれば、スプレッドシート側も自動更新
           const sharedIdx = sharedSpots.findIndex(s => s.id === editId);
           if (sharedIdx !== -1 && GAS_API_URL) {
             submitBtn.disabled = true;
@@ -900,7 +935,6 @@
         return;
       }
 
-      // 2. 共有リストの保存または更新
       if (!GAS_API_URL) {
         alert('GASのURLが設定されていません。HTMLコード内の GAS_API_URL を設定してください。');
         return;
@@ -920,7 +954,6 @@
           if (idx !== -1) {
             sharedSpots[idx] = { ...sharedSpots[idx], name, group, url, memo };
           }
-          // 個人メモ側にも同じIDがあれば合わせて更新
           const pIdx = personalSpots.findIndex(s => s.id === editId);
           if (pIdx !== -1) {
             personalSpots[pIdx] = { ...personalSpots[pIdx], name, group, url, memo };
@@ -967,7 +1000,6 @@
       handleGroupSelectChange();
     }
 
-    // 個人メモから共有リストへコピー（同じIDのまま送信して紐づける）
     async function promoteToShared(id) {
       if (!GAS_API_URL) {
         alert('GASのURLが設定されていません。');
@@ -999,7 +1031,6 @@
       }
     }
 
-    // スプレッドシートから共有リストを取得＋グループ名＆個人メモの自動同期
     async function fetchSharedSpots(silent = false) {
       if (!GAS_API_URL) return;
       isLoadingShared = true;
