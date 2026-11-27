@@ -178,7 +178,14 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
+      gap: 8px;
       margin-bottom: 6px;
+    }
+
+    .spot-header-btns {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .spot-group {
@@ -218,7 +225,7 @@
 
     .btn-action {
       flex: 1;
-      min-width: 100px;
+      min-width: 90px;
       text-align: center;
       text-decoration: none;
       padding: 8px 10px;
@@ -236,13 +243,14 @@
     .btn-map { background: var(--map-btn); color: #fff; }
     .btn-url { background: var(--primary-light); color: var(--primary); }
     .btn-promote { background: var(--shared-light); color: var(--shared); border: 1px solid #ddd6fe; }
-    .btn-del {
-      background: transparent;
+    .btn-icon {
+      background: var(--bg);
       color: var(--text-muted);
       border: 1px solid var(--border);
       flex: 0 0 auto;
       min-width: auto;
-      padding: 8px 10px;
+      padding: 6px 9px;
+      font-size: 0.85rem;
     }
 
     /* フォーム要素 */
@@ -252,6 +260,22 @@
       border-radius: 12px;
       padding: 16px;
       margin-bottom: 16px;
+    }
+
+    .edit-banner {
+      background: #fef3c7;
+      color: #92400e;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .edit-banner.show {
+      display: flex;
     }
 
     .form-group { margin-bottom: 14px; }
@@ -287,9 +311,7 @@
       border-radius: 8px;
       display: none;
     }
-    .inline-new-group.show {
-      display: block;
-    }
+    .inline-new-group.show { display: block; }
     .inline-new-group input {
       background: #ffffff;
       border-color: #93c5fd;
@@ -480,16 +502,24 @@
     <div class="container" id="spotListContainer"></div>
   </div>
 
-  <!-- 2. 新規登録画面 -->
+  <!-- 2. 新規登録・編集画面 -->
   <div id="view-add" class="view-section">
     <div class="container">
       <div class="card-box">
-        <button type="button" class="btn-paste" onclick="pasteFromClipboard()">
+        <!-- 編集中バナー -->
+        <div class="edit-banner" id="editBanner">
+          <span>✏️ 登録内容を編集中</span>
+          <button type="button" onclick="cancelEdit()" style="background: #fff; border: 1px solid #d97706; color: #92400e; padding: 3px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 700;">キャンセル</button>
+        </div>
+
+        <button type="button" class="btn-paste" id="pasteBtn" onclick="pasteFromClipboard()">
           📋 コピーしたURL・テキストを自動貼り付け
         </button>
 
         <form id="addForm" onsubmit="saveSpot(event)">
-          <div class="form-group">
+          <input type="hidden" id="editSpotId" value="">
+
+          <div class="form-group" id="targetSelectGroup">
             <label>保存先の選択</label>
             <div class="target-selector">
               <label class="target-option">
@@ -511,7 +541,6 @@
           <div class="form-group">
             <label for="spotGroup">グループ</label>
             <select id="spotGroup" onchange="handleGroupSelectChange()"></select>
-            <!-- 「＋ 新しいグループを作成」選択時に表示される入力欄 -->
             <div class="inline-new-group" id="inlineNewGroupBox">
               <input type="text" id="inlineNewGroupName" placeholder="新しいグループ名を入力（例：京都旅行）">
             </div>
@@ -565,7 +594,7 @@
     </button>
     <button class="nav-item" onclick="switchView('add', this)">
       <span class="nav-icon">➕</span>
-      <span>サッと登録</span>
+      <span id="navAddLabel">サッと登録</span>
     </button>
     <button class="nav-item" onclick="switchView('settings', this)">
       <span class="nav-icon">⚙️</span>
@@ -578,7 +607,7 @@
   <script>
     // ==========================================
     // ★ここにGASの「ウェブアプリ URL」を貼り付けてください
-    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzrlpL6Y6NCmiEvTviobzh_3JWqeNnHykwTTcLiOOukjFlSyv5-B5kZW2ipaOzu5NPcbA/exec";
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwAldHWcooxT-2ia-gXwbpxT1Shb1k4B5i13hbuaCzsFjTd0KTAZw0AqjNK8x43UGzPSg/exec";
     // ==========================================
 
     const STORAGE_KEY_PERSONAL = 'travel_app_personal_v2';
@@ -628,7 +657,40 @@
       return addedCount;
     }
 
-    // 個人・共有モード切替
+    // 共有リスト側で更新された内容を、同じIDを持つ個人メモ側にも自動反映する
+    function syncPersonalFromShared(spotList) {
+      let updatedCount = 0;
+      const sharedMap = new Map(spotList.map(s => [s.id, s]));
+
+      personalSpots = personalSpots.map(pSpot => {
+        const sSpot = sharedMap.get(pSpot.id);
+        if (sSpot) {
+          const isChanged =
+            pSpot.name !== sSpot.name ||
+            pSpot.group !== sSpot.group ||
+            (pSpot.url || '') !== (sSpot.url || '') ||
+            (pSpot.memo || '') !== (sSpot.memo || '');
+
+          if (isChanged) {
+            updatedCount++;
+            return {
+              ...pSpot,
+              name: sSpot.name,
+              group: sSpot.group,
+              url: sSpot.url || '',
+              memo: sSpot.memo || ''
+            };
+          }
+        }
+        return pSpot;
+      });
+
+      if (updatedCount > 0) {
+        localStorage.setItem(STORAGE_KEY_PERSONAL, JSON.stringify(personalSpots));
+      }
+      return updatedCount;
+    }
+
     function switchListMode(mode) {
       currentListMode = mode;
       const pBtn = document.getElementById('modePersonalBtn');
@@ -657,22 +719,58 @@
       renderAll();
     }
 
-    // 下部タブ切替
     function switchView(viewName, btnElement) {
+      if (viewName !== 'add') {
+        resetAddForm();
+      }
+
       document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
       document.getElementById('view-' + viewName).classList.add('active');
 
       document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
       if (btnElement) btnElement.classList.add('active');
 
-      if (viewName === 'add') {
+      if (viewName === 'add' && !document.getElementById('editSpotId').value) {
         const radio = document.querySelector(`input[name="saveTarget"][value="${currentListMode}"]`);
         if (radio) radio.checked = true;
         handleGroupSelectChange();
       }
     }
 
-    // 登録画面のグループ選択時のUI切り替え
+    function startEditSpot(id) {
+      const sourceList = currentListMode === 'personal' ? personalSpots : sharedSpots;
+      const spot = sourceList.find(s => s.id === id);
+      if (!spot) return;
+
+      document.getElementById('editSpotId').value = spot.id;
+      document.getElementById('spotName').value = spot.name;
+      document.getElementById('spotUrl').value = spot.url || '';
+      document.getElementById('spotMemo').value = spot.memo || '';
+
+      renderGroupSelect();
+      if (groups.includes(spot.group)) {
+        document.getElementById('spotGroup').value = spot.group;
+      }
+      handleGroupSelectChange();
+
+      document.getElementById('editBanner').classList.add('show');
+      document.getElementById('pasteBtn').style.display = 'none';
+      document.getElementById('targetSelectGroup').style.display = 'none';
+      document.getElementById('submitBtn').textContent = '変更内容を更新する';
+      document.getElementById('navAddLabel').textContent = '編集中';
+
+      const addNavBtn = document.querySelectorAll('.nav-item')[1];
+      document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+      document.getElementById('view-add').classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      addNavBtn.classList.add('active');
+    }
+
+    function cancelEdit() {
+      resetAddForm();
+      switchView('list', document.querySelectorAll('.nav-item')[0]);
+    }
+
     function handleGroupSelectChange() {
       const select = document.getElementById('spotGroup');
       const box = document.getElementById('inlineNewGroupBox');
@@ -689,7 +787,6 @@
       }
     }
 
-    // クリップボード自動判別貼り付け
     async function pasteFromClipboard() {
       try {
         const text = await navigator.clipboard.readText();
@@ -715,17 +812,22 @@
       }
     }
 
-    // スポット保存（個人 or 共有 ＋ 新規グループ作成対応）
+    // スポット保存（新規追加・上書き更新・双方向自動連動）
     async function saveSpot(e) {
       e.preventDefault();
-      const target = document.querySelector('input[name="saveTarget"]:checked').value;
+      const editId = document.getElementById('editSpotId').value;
+      const isEditing = Boolean(editId);
+
+      const target = isEditing
+        ? currentListMode
+        : document.querySelector('input[name="saveTarget"]:checked').value;
+
       const name = document.getElementById('spotName').value.trim();
       const url = document.getElementById('spotUrl').value.trim();
       const memo = document.getElementById('spotMemo').value.trim();
 
       let group = document.getElementById('spotGroup').value;
 
-      // 「＋ 新しいグループを作成」が選ばれていた場合
       if (group === NEW_GROUP_OPTION_VALUE) {
         const newGroupInput = document.getElementById('inlineNewGroupName').value.trim();
         if (!newGroupInput) {
@@ -741,32 +843,97 @@
 
       if (!name) return;
 
-      const newSpot = {
-        id: Date.now().toString(),
-        name,
-        group,
-        url,
-        memo,
-        createdAt: new Date().toLocaleDateString('ja-JP')
-      };
+      const submitBtn = document.getElementById('submitBtn');
 
+      // 1. 個人メモの保存または更新
       if (target === 'personal') {
-        personalSpots.unshift(newSpot);
-        saveLocalData();
-        resetAddForm();
-        showToast(`🏠 個人メモに保存しました！（${group}）`);
+        if (isEditing) {
+          const idx = personalSpots.findIndex(s => s.id === editId);
+          if (idx !== -1) {
+            personalSpots[idx] = { ...personalSpots[idx], name, group, url, memo };
+          }
+          saveLocalData();
+
+          // 同じIDが共有リストにも存在すれば、スプレッドシート側も自動更新
+          const sharedIdx = sharedSpots.findIndex(s => s.id === editId);
+          if (sharedIdx !== -1 && GAS_API_URL) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = '共有リストも連動更新中...';
+            try {
+              const updatedSpot = { id: editId, name, group, url, memo };
+              await fetch(GAS_API_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: 'update', spot: updatedSpot })
+              });
+              sharedSpots[sharedIdx] = { ...sharedSpots[sharedIdx], name, group, url, memo };
+              showToast('✏️ 個人メモ＆共有リストを両方更新しました！');
+            } catch (err) {
+              showToast('個人メモは更新しましたが、共有リストの同期に失敗しました');
+            } finally {
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'リストに保存する';
+            }
+          } else {
+            showToast('✏️ 個人メモを更新しました！');
+          }
+
+          resetAddForm();
+        } else {
+          const newSpot = {
+            id: Date.now().toString(),
+            name,
+            group,
+            url,
+            memo,
+            createdAt: new Date().toLocaleDateString('ja-JP')
+          };
+          personalSpots.unshift(newSpot);
+          saveLocalData();
+          resetAddForm();
+          showToast(`🏠 個人メモに保存しました！（${group}）`);
+        }
         switchListMode('personal');
         switchView('list', document.querySelectorAll('.nav-item')[0]);
-      } else {
-        if (!GAS_API_URL) {
-          alert('GASのURLが設定されていません。HTMLコード内の GAS_API_URL を設定してください。');
-          return;
-        }
-        const submitBtn = document.getElementById('submitBtn');
-        submitBtn.disabled = true;
-        submitBtn.textContent = '共有シートへ送信中...';
+        return;
+      }
 
-        try {
+      // 2. 共有リストの保存または更新
+      if (!GAS_API_URL) {
+        alert('GASのURLが設定されていません。HTMLコード内の GAS_API_URL を設定してください。');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = isEditing ? '共有シートを更新中...' : '共有シートへ送信中...';
+
+      try {
+        if (isEditing) {
+          const updatedSpot = { id: editId, name, group, url, memo };
+          await fetch(GAS_API_URL, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'update', spot: updatedSpot })
+          });
+          const idx = sharedSpots.findIndex(s => s.id === editId);
+          if (idx !== -1) {
+            sharedSpots[idx] = { ...sharedSpots[idx], name, group, url, memo };
+          }
+          // 個人メモ側にも同じIDがあれば合わせて更新
+          const pIdx = personalSpots.findIndex(s => s.id === editId);
+          if (pIdx !== -1) {
+            personalSpots[pIdx] = { ...personalSpots[pIdx], name, group, url, memo };
+            saveLocalData();
+          }
+          resetAddForm();
+          showToast('✏️ 共有リストを更新しました！');
+        } else {
+          const newSpot = {
+            id: Date.now().toString(),
+            name,
+            group,
+            url,
+            memo,
+            createdAt: new Date().toLocaleDateString('ja-JP')
+          };
           await fetch(GAS_API_URL, {
             method: 'POST',
             body: JSON.stringify({ action: 'add', spot: newSpot })
@@ -774,24 +941,30 @@
           sharedSpots.unshift(newSpot);
           resetAddForm();
           showToast(`👨‍👩‍👧‍👦 共有リストに保存しました！（${group}）`);
-          switchListMode('shared');
-          switchView('list', document.querySelectorAll('.nav-item')[0]);
-        } catch (err) {
-          alert('通信エラーが発生しました。電波状況を確認してください。');
-        } finally {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'リストに保存する';
         }
+        switchListMode('shared');
+        switchView('list', document.querySelectorAll('.nav-item')[0]);
+      } catch (err) {
+        alert('通信エラーが発生しました。電波状況を確認してください。');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'リストに保存する';
       }
     }
 
     function resetAddForm() {
       document.getElementById('addForm').reset();
+      document.getElementById('editSpotId').value = '';
+      document.getElementById('editBanner').classList.remove('show');
+      document.getElementById('pasteBtn').style.display = 'flex';
+      document.getElementById('targetSelectGroup').style.display = 'block';
+      document.getElementById('submitBtn').textContent = 'リストに保存する';
+      document.getElementById('navAddLabel').textContent = 'サッと登録';
       renderGroupSelect();
       handleGroupSelectChange();
     }
 
-    // 個人メモから共有リストへコピー（昇格）
+    // 個人メモから共有リストへコピー（同じIDのまま送信して紐づける）
     async function promoteToShared(id) {
       if (!GAS_API_URL) {
         alert('GASのURLが設定されていません。');
@@ -800,10 +973,15 @@
       const spot = personalSpots.find(s => s.id === id);
       if (!spot) return;
 
+      if (sharedSpots.some(s => s.id === spot.id)) {
+        showToast('すでに共有リストに登録済みです');
+        return;
+      }
+
       if (!confirm(`「${spot.name}」をみんなで共有リストに送りますか？`)) return;
 
       showToast('共有リストへ送信中...');
-      const sharedCopy = { ...spot, id: Date.now().toString() };
+      const sharedCopy = { ...spot };
 
       try {
         await fetch(GAS_API_URL, {
@@ -811,13 +989,14 @@
           body: JSON.stringify({ action: 'add', spot: sharedCopy })
         });
         sharedSpots.unshift(sharedCopy);
+        renderAll();
         showToast(`👨‍👩‍👧‍👦 共有リストに追加しました！（グループ: ${spot.group}）`);
       } catch (err) {
         alert('送信に失敗しました。');
       }
     }
 
-    // スプレッドシートから共有リストを取得＋グループ名も自動同期
+    // スプレッドシートから共有リストを取得＋グループ名＆個人メモの自動同期
     async function fetchSharedSpots(silent = false) {
       if (!GAS_API_URL) return;
       isLoadingShared = true;
@@ -829,10 +1008,15 @@
         if (data.status === 'success') {
           sharedSpots = data.spots;
           const addedGroups = syncGroupsFromSpots(sharedSpots);
+          const updatedPersonal = syncPersonalFromShared(sharedSpots);
 
           if (!silent) {
-            if (addedGroups > 0) {
-              showToast(`最新に更新＆新しいグループを${addedGroups}件追加しました！`);
+            const notes = [];
+            if (addedGroups > 0) notes.push(`新規グループ${addedGroups}件追加`);
+            if (updatedPersonal > 0) notes.push(`個人メモ${updatedPersonal}件連動更新`);
+
+            if (notes.length > 0) {
+              showToast(`最新に更新（${notes.join('・')}）`);
             } else {
               showToast('共有リストを最新に更新しました');
             }
@@ -846,7 +1030,6 @@
       }
     }
 
-    // スポット削除
     async function deleteSpot(id) {
       if (!confirm('この行き先を削除しますか？')) return;
 
@@ -871,7 +1054,6 @@
       }
     }
 
-    // グループ追加・削除
     function addGroup() {
       const input = document.getElementById('newGroupName');
       const val = input.value.trim();
@@ -897,7 +1079,6 @@
       saveLocalData();
     }
 
-    // 再描画処理
     function renderAll() {
       const activeList = currentListMode === 'personal' ? personalSpots : sharedSpots;
       document.getElementById('totalCount').textContent = `${activeList.length}件`;
@@ -964,7 +1145,10 @@
                 <span class="spot-group ${isShared ? 'shared-badge' : ''}">${escapeHtml(spot.group)}</span>
                 <div class="spot-title">${escapeHtml(spot.name)}</div>
               </div>
-              <button class="btn-action btn-del" onclick="deleteSpot('${spot.id}')" title="削除">🗑️</button>
+              <div class="spot-header-btns">
+                <button class="btn-action btn-icon" onclick="startEditSpot('${spot.id}')" title="編集">✏️</button>
+                <button class="btn-action btn-icon" onclick="deleteSpot('${spot.id}')" title="削除">🗑️</button>
+              </div>
             </div>
             ${spot.memo ? `<div class="spot-memo">${escapeHtml(spot.memo)}</div>` : '<div style="margin-bottom: 10px;"></div>'}
             <div class="spot-actions">
@@ -987,7 +1171,6 @@
       }).join('');
     }
 
-    // グループ選択プルダウンの描画（末尾に「＋ 新しいグループを作成...」を追加）
     function renderGroupSelect() {
       const select = document.getElementById('spotGroup');
       const currentVal = select.value;
@@ -997,7 +1180,6 @@
 
       select.innerHTML = optionsHtml + createNewOptionHtml;
 
-      // 既存の選択値が有効なら維持
       if (currentVal && (groups.includes(currentVal) || currentVal === NEW_GROUP_OPTION_VALUE)) {
         select.value = currentVal;
       }
@@ -1013,7 +1195,6 @@
       `).join('');
     }
 
-    // 個人データ書き出し・読み込み
     function exportData() {
       const data = { groups, spots: personalSpots };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
