@@ -28,6 +28,8 @@
       --border: #e2e8f0;
       --danger: #ef4444;
       --map-btn: #10b981;
+      --google-bg: #fef3c7;
+      --google-text: #b45309;
       --shadow: rgba(0, 0, 0, 0.05);
       --edit-bg: #fef3c7;
       --edit-text: #92400e;
@@ -48,6 +50,8 @@
       --border: #334155;
       --danger: #f87171;
       --map-btn: #059669;
+      --google-bg: #451a03;
+      --google-text: #fbbf24;
       --shadow: rgba(0, 0, 0, 0.3);
       --edit-bg: #451a03;
       --edit-text: #fcd34d;
@@ -67,6 +71,41 @@
       color: var(--text);
       padding-bottom: 80px;
       transition: background-color 0.2s, color 0.2s;
+    }
+
+    /* 初回ユーザー名登録モーダル */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 200;
+    }
+    .modal-overlay.show {
+      display: flex;
+    }
+    .modal-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 20px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    }
+    .modal-card h2 {
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+    }
+    .modal-card p {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 16px;
     }
 
     /* ヘッダー */
@@ -255,6 +294,14 @@
       flex-shrink: 0;
     }
 
+    .spot-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+
     .spot-group {
       display: inline-block;
       font-size: 0.75rem;
@@ -263,7 +310,6 @@
       background: var(--primary-light);
       padding: 2px 8px;
       border-radius: 6px;
-      margin-bottom: 4px;
     }
     body.dark-mode .spot-group {
       color: #93c5fd;
@@ -275,6 +321,15 @@
     }
     body.dark-mode .spot-group.shared-badge {
       color: #ddd6fe;
+    }
+
+    .spot-author {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-sub);
+      padding: 2px 8px;
+      border-radius: 6px;
     }
 
     .spot-title {
@@ -291,32 +346,35 @@
       line-height: 1.4;
     }
 
+    /* アクションボタン行（MAP・元サイト・Google検索・共有） */
     .spot-actions {
       display: flex;
       gap: 6px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
 
     .btn-action {
       flex: 1;
-      min-width: 90px;
       text-align: center;
       text-decoration: none;
-      padding: 8px 10px;
+      padding: 8px 6px;
       border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
+      font-size: 0.78rem;
+      font-weight: 700;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 3px;
       border: none;
       cursor: pointer;
+      white-space: nowrap;
     }
 
     .btn-map { background: var(--map-btn); color: #fff; }
     .btn-url { background: var(--primary-light); color: var(--primary); }
     body.dark-mode .btn-url { color: #93c5fd; }
+
+    .btn-google { background: var(--google-bg); color: var(--google-text); }
 
     .btn-promote { background: var(--shared-light); color: var(--shared); border: 1px solid #ddd6fe; }
     body.dark-mode .btn-promote { color: #ddd6fe; border-color: #6d28d9; }
@@ -326,7 +384,6 @@
       color: var(--text-muted);
       border: 1px solid var(--border);
       flex: 0 0 auto;
-      min-width: auto;
       padding: 6px 9px;
       font-size: 0.85rem;
     }
@@ -477,7 +534,7 @@
       margin-bottom: 8px;
     }
 
-    /* グループ管理行（並び替えボタン付き） */
+    /* グループ管理行 */
     .group-item {
       display: flex;
       justify-content: space-between;
@@ -550,7 +607,7 @@
     body.dark-mode .nav-item.active { color: #60a5fa; }
     .nav-icon { font-size: 1.3rem; }
 
-    /* ローディング・トースト */
+    /* トースト */
     .toast {
       position: fixed;
       top: 110px;
@@ -589,6 +646,20 @@
   </style>
 </head>
 <body>
+
+  <!-- 初回起動時のユーザー名入力モーダル -->
+  <div class="modal-overlay" id="nameModal">
+    <div class="modal-card">
+      <h2>👋 ようこそ！</h2>
+      <p>共有リストにスポットを追加したとき「誰が追加したか」が分かるように、あなたのニックネームを入力してください（あとから設定画面で変更できます）。</p>
+      <form onsubmit="submitInitialUserName(event)">
+        <div class="form-group">
+          <input type="text" id="initialUserNameInput" placeholder="例：ゆうた、みさき" required maxlength="20">
+        </div>
+        <button type="submit" class="btn-primary">はじめる</button>
+      </form>
+    </div>
+  </div>
 
   <header>
     <div class="header-top">
@@ -678,6 +749,15 @@
   <!-- 3. グループ＆データ管理画面 -->
   <div id="view-settings" class="view-section">
     <div class="container">
+      <!-- ユーザー名変更カード -->
+      <div class="card-box">
+        <label>👤 あなたの表示名（共有リストに自動記録）</label>
+        <div style="display: flex; gap: 8px;">
+          <input type="text" id="settingsUserName" placeholder="ニックネームを入力" maxlength="20">
+          <button type="button" onclick="updateUserNameFromSettings()" style="padding: 0 16px; background: var(--primary); color: #fff; border: none; border-radius: 8px; font-weight: 700; white-space: nowrap;">保存</button>
+        </div>
+      </div>
+
       <div class="card-box">
         <label>📁 グループの追加・並び替え・削除</label>
         <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 10px;">
@@ -723,7 +803,7 @@
   <script>
     // ==========================================
     // ★ここにGASの「ウェブアプリ URL」を貼り付けてください
-    const GAS_API_URL = "https://script.google.com/macros/s/AKfycby85zMWeZLDJcCZlVBiij2UPUF5Zqinp4yMEBYDBU3YkjgzZfBdP6hF6KyNf4ABVQwcRQ/exec";
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwQKtshvdhSSDbozXXW_yrY9aY7Pv40s80RRjeI7KIg5hsmSVtzEq3QbmQk--eG0mNsAQ/exec";
     // ==========================================
 
     // PWA Service Worker の登録
@@ -736,17 +816,20 @@
     const STORAGE_KEY_PERSONAL = 'travel_app_personal_v2';
     const STORAGE_KEY_GROUPS = 'travel_app_groups_v2';
     const STORAGE_KEY_THEME = 'travel_app_theme_v1';
+    const STORAGE_KEY_USERNAME = 'travel_app_username_v1';
     const NEW_GROUP_OPTION_VALUE = '__CREATE_NEW_GROUP__';
 
     let personalSpots = [];
     let sharedSpots = [];
     let groups = ['観光', 'グルメ', 'カフェ', 'ホテル', 'その他'];
+    let userName = '';
     let currentListMode = 'personal';
     let currentFilter = 'すべて';
     let isLoadingShared = false;
 
     window.addEventListener('DOMContentLoaded', () => {
       initTheme();
+      initUserName();
       loadLocalData();
       renderAll();
       handleIncomingShare();
@@ -754,6 +837,45 @@
         fetchSharedSpots(true);
       }
     });
+
+    // ユーザー名初期化（未登録なら初回入力モーダルを表示）
+    function initUserName() {
+      const savedName = localStorage.getItem(STORAGE_KEY_USERNAME);
+      if (savedName && savedName.trim()) {
+        userName = savedName.trim();
+        const settingsInput = document.getElementById('settingsUserName');
+        if (settingsInput) settingsInput.value = userName;
+      } else {
+        document.getElementById('nameModal').classList.add('show');
+        setTimeout(() => {
+          document.getElementById('initialUserNameInput').focus();
+        }, 100);
+      }
+    }
+
+    function submitInitialUserName(e) {
+      e.preventDefault();
+      const input = document.getElementById('initialUserNameInput');
+      const val = input.value.trim();
+      if (!val) return;
+      userName = val;
+      localStorage.setItem(STORAGE_KEY_USERNAME, userName);
+      document.getElementById('settingsUserName').value = userName;
+      document.getElementById('nameModal').classList.remove('show');
+      showToast(`ようこそ、${userName}さん！`);
+    }
+
+    function updateUserNameFromSettings() {
+      const input = document.getElementById('settingsUserName');
+      const val = input.value.trim();
+      if (!val) {
+        showToast('名前を入力してください');
+        return;
+      }
+      userName = val;
+      localStorage.setItem(STORAGE_KEY_USERNAME, userName);
+      showToast(`表示名を「${userName}」に変更しました`);
+    }
 
     function initTheme() {
       const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
@@ -1114,7 +1236,8 @@
             group,
             url,
             memo,
-            createdAt: new Date().toLocaleDateString('ja-JP')
+            createdAt: new Date().toLocaleDateString('ja-JP'),
+            author: userName || '匿名'
           };
           await fetch(GAS_API_URL, {
             method: 'POST',
@@ -1146,6 +1269,7 @@
       handleGroupSelectChange();
     }
 
+    // 個人メモから共有リストへコピー（共有者名を自動付与して送信）
     async function promoteToShared(id) {
       if (!GAS_API_URL) {
         alert('GASのURLが設定されていません。');
@@ -1162,7 +1286,10 @@
       if (!confirm(`「${spot.name}」をみんなで共有リストに送りますか？`)) return;
 
       showToast('共有リストへ送信中...');
-      const sharedCopy = { ...spot };
+      const sharedCopy = {
+        ...spot,
+        author: userName || '匿名'
+      };
 
       try {
         await fetch(GAS_API_URL, {
@@ -1295,19 +1422,16 @@
       }
     }
 
-    // ★新規追加：グループの順番を上下に移動（共有シートとも連動）
     async function moveGroup(index, direction) {
       const targetIndex = index + direction;
       if (targetIndex < 0 || targetIndex >= groups.length) return;
 
-      // 配列内の位置を入れ替え
       const temp = groups[index];
       groups[index] = groups[targetIndex];
       groups[targetIndex] = temp;
 
       saveLocalData();
 
-      // スプレッドシート側にも新しい並び順を同期
       if (GAS_API_URL) {
         try {
           await fetch(GAS_API_URL, {
@@ -1374,14 +1498,19 @@
       }
 
       container.innerHTML = filtered.map(spot => {
-        const mapSearchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(spot.name)}`;
+        const encodedName = encodeURIComponent(spot.name);
+        const mapSearchUrl = `https://www.google.com/maps/search/?api=1&query=${encodedName}`;
+        const googleSearchUrl = `https://www.google.com/search?q=${encodedName}`;
         const isShared = currentListMode === 'shared';
 
         return `
           <div class="spot-card">
             <div class="spot-header">
               <div>
-                <span class="spot-group ${isShared ? 'shared-badge' : ''}">${escapeHtml(spot.group)}</span>
+                <div class="spot-meta-row">
+                  <span class="spot-group ${isShared ? 'shared-badge' : ''}">${escapeHtml(spot.group)}</span>
+                  ${isShared && spot.author ? `<span class="spot-author">👤 ${escapeHtml(spot.author)}</span>` : ''}
+                </div>
                 <div class="spot-title">${escapeHtml(spot.name)}</div>
               </div>
               <div class="spot-header-btns">
@@ -1391,17 +1520,20 @@
             </div>
             ${spot.memo ? `<div class="spot-memo">${escapeHtml(spot.memo)}</div>` : '<div style="margin-bottom: 10px;"></div>'}
             <div class="spot-actions">
-              <a href="${mapSearchUrl}" target="_blank" rel="noopener noreferrer" class="btn-action btn-map">
-                🗺️ マップ
+              <a href="${mapSearchUrl}" target="_blank" rel="noopener noreferrer" class="btn-action btn-map" title="Googleマップで開く">
+                🗺️ MAP
               </a>
               ${spot.url ? `
-                <a href="${escapeHtml(spot.url)}" target="_blank" rel="noopener noreferrer" class="btn-action btn-url">
+                <a href="${escapeHtml(spot.url)}" target="_blank" rel="noopener noreferrer" class="btn-action btn-url" title="参考URLを開く">
                   🔗 元サイト
                 </a>
               ` : ''}
+              <a href="${googleSearchUrl}" target="_blank" rel="noopener noreferrer" class="btn-action btn-google" title="Googleで検索">
+                🔍 検索
+              </a>
               ${!isShared ? `
-                <button type="button" class="btn-action btn-promote" onclick="promoteToShared('${spot.id}')">
-                  📤 共有へ送る
+                <button type="button" class="btn-action btn-promote" onclick="promoteToShared('${spot.id}')" title="共有リストへ送る">
+                  📤 共有
                 </button>
               ` : ''}
             </div>
